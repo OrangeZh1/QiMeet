@@ -170,7 +170,7 @@ export async function listRegistrations(eventId: number, query: Record<string, u
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)))
   const results = await rows<{ id: number, registrationNumber: number, name: string | null, phone: string | null, createdAt: string, version: number, edits: number }>(
     'SELECT r.id,(SELECT COUNT(*) FROM registrations numbered WHERE numbered.event_id=r.event_id AND numbered.id<=r.id) AS registrationNumber,' +
-    `${rosterName.sql} AS name,${rosterPhone.sql} AS phone,r.created_at AS createdAt,r.edits,f.version` + condition + ' ORDER BY r.id ASC LIMIT ? OFFSET ?',
+    `${rosterName.sql} AS name,${rosterPhone.sql} AS phone,r.created_at AS createdAt,r.edits,f.version` + condition + ' ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?',
     [...rosterName.args, ...rosterPhone.args, ...args, String(pageSize), String((page - 1) * pageSize)],
   )
   const attendance = await attendanceFor(eventId, results.map(row => row.id))

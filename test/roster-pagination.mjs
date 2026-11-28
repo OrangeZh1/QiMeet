@@ -34,13 +34,18 @@ test('报名名单按筛选结果分页并校验每页条数', async (t) => {
 
   const initial = await listRegistrations(1, {})
   assert.deepEqual([initial.pageSize, initial.rows.length, initial.total], [15, 15, 107])
+  assert.deepEqual(initial.rows.map(row => row.registrationNumber), Array.from({ length: 15 }, (_, i) => 107 - i))
   for (const size of [10, 15, 20, 50, 100]) {
     const second = await listRegistrations(1, { page: '2', pageSize: String(size) })
-    assert.equal(second.rows[0].id, size + 1)
+    assert.equal(second.rows[0].id, 107 - size)
     assert.equal(second.rows.length, Math.min(size, 107 - size))
   }
   const last = await listRegistrations(1, { q: '双号', page: '99', pageSize: '20' })
   assert.deepEqual([last.page, last.total, last.rows.length], [3, 53, 13])
+  assert.deepEqual(last.rows.map(row => row.id), Array.from({ length: 13 }, (_, i) => 26 - i * 2))
+  db.prepare('UPDATE registrations SET created_at=? WHERE id=2').run('2026-11-28 00:01:00')
+  const filtered = await listRegistrations(1, { q: '双号' })
+  assert.deepEqual(filtered.rows.slice(0, 2).map(row => row.registrationNumber), [2, 106])
   const empty = await listRegistrations(1, { q: '其他', page: '2' })
   assert.deepEqual([empty.page, empty.total, empty.rows.length], [1, 0, 0])
   await assert.rejects(listRegistrations(1, { pageSize: '999' }), /每页条数/)
