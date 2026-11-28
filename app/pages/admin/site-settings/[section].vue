@@ -136,7 +136,7 @@ async function save() {
         <section id="site-filing" class="settings-section form-stack" aria-labelledby="site-filing-heading">
           <h2 id="site-filing-heading" class="section-title">版权与备案</h2>
           <ConsoleSettingsField label="默认版权" input-id="settings-login-copyright">
-            <ConsoleInput id="settings-login-copyright" v-model="input.loginCopyright" variant="none" maxlength="240" :readonly="saving" />
+            <UTextarea id="settings-login-copyright" v-model="input.loginCopyright" class="w-full" :rows="2" maxlength="240" :readonly="saving" />
           </ConsoleSettingsField>
           <ConsoleSettingsField label="备案号" input-id="settings-filing-number">
             <ConsoleInput id="settings-filing-number" v-model="input.filingNumber" variant="none" maxlength="120" :readonly="saving" />
