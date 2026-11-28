@@ -99,12 +99,11 @@ async function copy() {
           <h2>报名凭证</h2>
           <code class="attendee-credential">{{ credential }}</code>
           <UButton type="button" class="signup-copy" variant="ghost" icon="i-lucide-copy" :loading="copying" @click="copy">复制</UButton>
-          <p class="attendee-helper"><strong>专属凭证仅显示一次，建议立即截屏保存。</strong>{{ contactRecovery ? '换设备签到也可用姓名和手机号。' : '换设备时可用凭证找回报名或签到。' }}</p>
+          <p class="attendee-helper"><strong class="signup-credential-notice">专属凭证仅显示一次，建议立即截屏保存。</strong>{{ contactRecovery ? '换设备签到也可用姓名和手机号。' : '换设备时可用凭证找回报名或签到。' }}</p>
         </div>
         <p v-if="copyStatus" role="status" class="attendee-notice">{{ copyStatus }}</p>
-        <p v-if="smsStatus" role="status" class="attendee-helper">
-          <template v-if="smsStatus === 'submitted'">报名短信已提交发送。</template>
-          <template v-else-if="smsStatus === 'missing-phone'">报名表未填写短信接收号码，未发送报名短信。</template>
+        <p v-if="smsStatus && smsStatus !== 'submitted'" role="status" class="attendee-helper">
+          <template v-if="smsStatus === 'missing-phone'">报名表未填写短信接收号码，未发送报名短信。</template>
           <template v-else-if="smsStatus === 'unverified-contact'">在<NuxtLink to="/mine/profile" class="attendee-inline-link">个人资料</NuxtLink>验证手机号或邮箱后，可接收后续报名短信。</template>
           <template v-else-if="smsStatus === 'form-phone-unverified'">报名表填写的短信收件号码与已验证的手机号不同，短信未发送。</template>
           <template v-else-if="smsStatus === 'missing-template-values'">短信未发送，通知模板缺少可用的姓名或活动标题。</template>
@@ -138,6 +137,7 @@ async function copy() {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
   padding: 13px; border: 1px solid #dbe5f5; border-radius: 8px; background: #f6f9ff;
 }
+.signup-credential-notice { display: block; width: fit-content; margin-bottom: 4px; padding: 3px 7px; border-radius: 4px; background: #fff0c2; color: #754100; font-weight: 700; }
 .signup-receipt-ticket h2, .signup-receipt-ticket p { grid-column: 1 / -1; }
 .signup-receipt-ticket h2 { font-size: 14px; color: var(--muted); font-weight: 600; }
 .signup-receipt-ticket .attendee-credential {
