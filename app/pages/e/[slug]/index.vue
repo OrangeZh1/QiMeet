@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { attendeeCheckinSourceLabel, displayDate, toLocalInput, type AgendaItem, type CheckinSource } from '#shared/models'
+import { materialImagePreviewUrl } from '#shared/materials'
 import RichMarkdown from '~/components/RichMarkdown.vue'
 
 definePageMeta({ layout: false, pageTransition: false, key: route => route.path })
 const { slug, path, details } = useAttendeeEvent()
 const { data, error } = await details
 const conference = computed(() => data.value?.conference)
+const activeCover = ref(0)
 const coverImages = computed(() => {
   if (conference.value?.coverImages?.length) return conference.value.coverImages
   return conference.value?.coverUrl ? [{ id: 'legacy-cover', url: conference.value.coverUrl }] : []
+})
+const backdropUrl = computed(() => {
+  const image = coverImages.value[activeCover.value] ?? coverImages.value[0]
+  return image && materialImagePreviewUrl(image.url, 'display')
 })
 const loadedAt = useState('attendee-loaded:' + slug, () => Date.now())
 let statusTimer: ReturnType<typeof setInterval> | undefined
@@ -80,8 +86,11 @@ const checkinLink = (point: number) => {
     <article v-if="conference && data" class="event-detail">
       <section class="event-intro" aria-labelledby="attendee-title">
         <div v-if="coverImages.length" class="event-poster-stage">
+          <div class="event-poster-backdrop" aria-hidden="true">
+            <img :src="backdropUrl" alt="" draggable="false" referrerpolicy="no-referrer" />
+          </div>
           <div class="event-poster">
-            <AttendeeCoverCarousel :images="coverImages" />
+            <AttendeeCoverCarousel v-model:active="activeCover" :images="coverImages" />
           </div>
         </div>
         <h1 id="attendee-title" class="attendee-heading">{{ conference.title }}</h1>

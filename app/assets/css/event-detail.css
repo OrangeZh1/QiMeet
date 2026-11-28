@@ -35,9 +35,17 @@
 .attendee-shell--event.attendee-shell--has-footer .event-detail { padding-bottom: 0; }
 .event-intro { padding: 15px var(--event-gutter) 0; }
 .event-poster-stage {
+  position: relative;
   margin: -15px calc(0px - var(--event-gutter)) 0;
   padding: 15px var(--event-gutter) 3px;
-  background: linear-gradient(to bottom, #172f64 0%, #223f78 77%, #fff 77%);
+}
+.event-poster-backdrop {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  mask-image: linear-gradient(to bottom, #000 30%, transparent 96%);
+}
+.event-poster-backdrop img {
+  width: 100%; height: 100%; object-fit: cover; transform: scale(1.15);
+  filter: blur(18px); opacity: .72;
 }
 .event-poster {
   position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 9;

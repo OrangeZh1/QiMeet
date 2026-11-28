@@ -5,7 +5,7 @@ const props = withDefaults(defineProps<{
   images: { id: string, url: string, title?: string, subtitle?: string }[], label?: string, fallbackUrl?: string, preview?: MaterialPreview,
 }>(), { label: '活动封面', preview: 'display' })
 const track = ref<HTMLElement>()
-const active = ref(0)
+const active = defineModel<number>('active', { default: 0 })
 const shown = shallowReactive(new Set<number>([0]))
 const engaged = ref(false)
 const hovering = ref(false)
