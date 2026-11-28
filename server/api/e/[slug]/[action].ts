@@ -106,8 +106,8 @@ async function register(event: RequestEvent, slug: string) {
   const credential = newCredential()
 
   const { writeCookie, registration, registrationSms, activityTitle } = await transaction(async (db) => {
-    // Share the event lock used by administrator edits so publication, schedule, and form version stay consistent.
-    const locked = await publishedConference(slug, db, 'share')
+    // Commit registrations in event order so the number on an issued receipt stays stable.
+    const locked = await publishedConference(slug, db, true)
     assertRegistrationOpen(locked)
     if ((await activeForm(locked.id, db)).id !== formId) fail(409, '报名表已有更新，请重新打开报名页')
     let registrationId: number

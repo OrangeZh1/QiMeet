@@ -93,7 +93,6 @@
   padding: 18px var(--attendee-form-gutter) 20px;
 }
 .record-block + .record-block, .record-stack, .record-empty { border-top: 6px solid #f3f5f8; }
-.record-stack + .record-actions { border-top: 1px solid var(--attendee-form-line); }
 .record-event-heading .attendee-notice, .record-event-heading .attendee-error {
   margin: 12px var(--attendee-form-gutter) 0;
 }
@@ -101,7 +100,17 @@
 .record-block .attendee-card-title { font-size: 19px; }
 .attendee-compact-recovery .attendee-input-form { gap: 14px; }
 .attendee-compact-recovery .attendee-input-form > .attendee-action { width: 100%; }
-.record-actions { padding: 13px var(--attendee-form-gutter) 18px; }
+.record-screen .attendee-answer-row { grid-template-columns: minmax(68px, 25%) minmax(0, 1fr); gap: 12px; }
+.record-receipt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 10px 14px; }
+.record-receipt .attendee-answer-row { display: block; padding: 0; border: 0; }
+.record-receipt dt { margin-bottom: 3px; }
+.record-receipt dd { font-variant-numeric: tabular-nums; }
+.record-edit-action, .record-checkin-action {
+  display: inline-flex; flex: none; gap: 5px; align-items: center; justify-content: center;
+  min-height: 44px; color: var(--attendee-form-blue); font-size: 14px; font-weight: 600;
+}
+.record-edit-action { padding-inline: 6px; }
+.record-checkin-action { padding-inline: 14px; border-radius: 8px; background: #edf3fc; }
 
 .attendee-event-summary {
   padding: 14px var(--attendee-form-gutter);

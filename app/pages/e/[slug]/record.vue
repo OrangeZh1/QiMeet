@@ -25,6 +25,7 @@ const { data, error } = await useAsyncData('attendee-record:' + slug, async () =
   }
 })
 const record = computed(() => data.value?.registration)
+const answerFields = computed(() => record.value?.form.fields.filter(field => !isContentField(field.type)) || [])
 const directPoints = computed(() => new Set(event.value?.conference.endedAt ? [] : event.value?.checkpoints
   .filter(point => point.directEnabled && Date.parse(point.endsAt) > Date.now()).map(point => point.id)))
 const editing = ref(false)
@@ -90,8 +91,8 @@ const attachmentLink = (id: string) => attendeeApi(slug, 'attachment') + '?id=' 
               <h2 id="record-receipt-title" class="attendee-card-title">报名回执</h2>
               <span class="attendee-label done">报名成功</span>
             </div>
-            <dl class="attendee-answers">
-              <div class="attendee-answer-row"><dt>报名编号</dt><dd>#{{ record.id }}</dd></div>
+            <dl class="attendee-answers record-receipt">
+              <div class="attendee-answer-row"><dt>报名编号</dt><dd>#{{ record.registrationNumber }}</dd></div>
               <div class="attendee-answer-row"><dt>提交时间</dt><dd><time :datetime="record.createdAt">{{ displayDate(record.createdAt) }}</time></dd></div>
               <div v-if="record.name && (record.form.legacyContact || !record.fullAccess)" class="attendee-answer-row"><dt>姓名</dt><dd>{{ record.name }}</dd></div>
               <div v-if="record.phone && (record.form.legacyContact || !record.fullAccess)" class="attendee-answer-row"><dt>报名手机号</dt><dd>{{ record.phone }}</dd></div>
@@ -106,7 +107,7 @@ const attachmentLink = (id: string) => attendeeApi(slug, 'attachment') + '?id=' 
                   <time v-if="item.checkedAt" :datetime="item.checkedAt" class="attendee-helper">{{ displayDate(item.checkedAt) }}</time>
                   <span v-if="item.source" class="attendee-helper">{{ attendeeCheckinSourceLabel(item.source) }}</span>
                 </div>
-                <NuxtLink v-if="!item.checkedAt && directPoints.has(item.id)" class="attendee-top-link"
+                <NuxtLink v-if="!item.checkedAt && directPoints.has(item.id)" class="record-checkin-action"
                   :to="{ path: path + '/check-in', query: { point: item.id } }">手机签到</NuxtLink>
                 <span v-else class="attendee-label" :class="{ done: !!item.checkedAt }">{{ item.checkedAt ? '已签到' : '未签到' }}</span>
               </li>
@@ -117,13 +118,18 @@ const attachmentLink = (id: string) => attendeeApi(slug, 'attachment') + '?id=' 
             <h2 class="attendee-card-title">修改报名</h2>
             <AttendeeForm :slug="slug" :form="record.form" :registration="record" @saved="saveEdited" @cancel="editing = false" />
           </section>
-          <section v-else-if="record.fullAccess && record.form.fields.some(field => !isContentField(field.type))" class="record-block attendee-stack">
-            <div>
-              <h2 class="attendee-card-title">报名资料</h2>
-              <p v-if="record.updatedAt" class="attendee-subheading">上次修改于 {{ displayDate(record.updatedAt) }}</p>
+          <section v-else-if="record.fullAccess && (answerFields.length || record.canEdit)" class="record-block attendee-stack">
+            <div class="split-row">
+              <div>
+                <h2 class="attendee-card-title">报名资料</h2>
+                <p v-if="record.updatedAt" class="attendee-subheading">上次修改于 {{ displayDate(record.updatedAt) }}</p>
+              </div>
+              <button v-if="record.canEdit" type="button" class="record-edit-action" @click="editing = true">
+                <UIcon name="i-lucide-pencil" aria-hidden="true" />修改报名
+              </button>
             </div>
-            <dl class="attendee-answers">
-              <div v-for="field in record.form.fields.filter(field => !isContentField(field.type))" :key="field.id" class="attendee-answer-row">
+            <dl v-if="answerFields.length" class="attendee-answers">
+              <div v-for="field in answerFields" :key="field.id" class="attendee-answer-row">
                 <dt>{{ field.label }}</dt>
                 <dd v-if="isFileField(field.type) && attachments(field).length">
                   <ul class="attendee-file-list">
@@ -137,9 +143,6 @@ const attachmentLink = (id: string) => attendeeApi(slug, 'attachment') + '?id=' 
             </dl>
           </section>
 
-          <div v-if="!editing && record.canEdit" class="record-actions attendee-actions">
-            <UButton type="button" class="attendee-action" @click="editing = true">修改报名</UButton>
-          </div>
         </template>
       </template>
     </div>

@@ -36,7 +36,7 @@ test('报名名单按筛选结果分页并校验每页条数', async (t) => {
   assert.deepEqual([initial.pageSize, initial.rows.length, initial.total], [15, 15, 107])
   for (const size of [10, 15, 20, 50, 100]) {
     const second = await listRegistrations(1, { page: '2', pageSize: String(size) })
-    assert.equal(second.rows[0].id, 107 - size)
+    assert.equal(second.rows[0].id, size + 1)
     assert.equal(second.rows.length, Math.min(size, 107 - size))
   }
   const last = await listRegistrations(1, { q: '双号', page: '99', pageSize: '20' })

@@ -145,6 +145,7 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
     name: '历史表单', phone: '13900000002', formId: initial.form.id, answers: {},
   }, {}, 201)
   assert.equal(legacy.registration.form.legacyContact, true)
+  assert.equal(legacy.registration.registrationNumber, 1)
   assert.equal(legacy.registration.name, '历史表单')
   assert.equal((await post(attendee + 'recover', { name: '历史表单', phone: '13900000002' }, {})).fullAccess, false)
   const primaryPoint = event.checkpoints[0].id
@@ -379,6 +380,8 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   await post(prefix, { q: fixed }, weakDevice, 410)
 
   const ordinary = await request(manage + 'export' + eventQuery + '&formId=' + form.id, { client: admin })
+  assert.ok(ordinary.includes('"序号","报名编号"'))
+  assert.ok(ordinary.includes('\r\n"1","' + saved.registration.registrationNumber + '",'))
   assert.match(ordinary, /手机签到/)
   assert.match(ordinary, /\*{11}/)
   assert.ok(!ordinary.includes(syntheticIdentity))
@@ -401,7 +404,9 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
       client.accountCookie = client.cookie
       clients.push(client)
     }
-    await Promise.all(clients.map(client => post(attendee + 'register', { formId: newer.id, answers: {} }, client, 201)))
+    const registrations = await Promise.all(clients.map(client => post(attendee + 'register', { formId: newer.id, answers: {} }, client, 201)))
+    const numbers = registrations.map(result => result.registration.registrationNumber).sort((a, b) => a - b)
+    assert.deepEqual(numbers, Array.from({ length: clients.length }, (_, index) => numbers[0] + index))
     const confirmations = await Promise.all(clients.map(client => post(prefix, { point: directPoint }, client)))
     assert.equal(confirmations.filter(item => !item.repeated).length, clients.length)
     const retries = await Promise.all(clients.map(client => post(prefix, { point: directPoint }, client)))

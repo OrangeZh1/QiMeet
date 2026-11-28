@@ -35,14 +35,15 @@ export function shownAnswers(record: StoredRegistration, form: FormVersion, mode
   }))
 }
 export async function recordView(conference: Conference, record: StoredRegistration, mode: 'full' | 'masked' | 'checkin', db?: PoolConnection) {
-  const [form, attendance, attachments] = await Promise.all([
+  const [form, attendance, attachments, ordinal] = await Promise.all([
     savedForm(conference.id, record.formId, db),
     attendanceFor(conference.id, [record.id], db),
     mode === 'checkin' ? [] : attachmentsFor(record.id, db),
+    first<{ n: number }>('SELECT COUNT(*) AS n FROM registrations WHERE event_id=? AND id<=?', [conference.id, record.id], db),
   ])
   const [createdAt, updatedAt] = [iso(record.createdAt), record.updatedAt ? iso(record.updatedAt) : null]
   return {
-    id: record.id, name: record.name, phone: mode === 'checkin' && record.phone ? maskPhone(record.phone) : record.phone,
+    id: record.id, registrationNumber: Number(ordinal!.n), name: record.name, phone: mode === 'checkin' && record.phone ? maskPhone(record.phone) : record.phone,
     createdAt, updatedAt, edits: record.edits, form: mode === 'checkin' ? { ...form, fields: [], identityPurpose: '' } : form,
     answers: mode === 'checkin' ? {} : shownAnswers(record, form, mode),
     identityConsented: mode !== 'checkin' && Boolean(record.identityConsentedAt),

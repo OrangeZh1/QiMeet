@@ -168,7 +168,7 @@ async function exportFull() {
   } catch (cause) { exportError.value = errorText(cause, '完整导出失败，请重试') }
   finally { exporting.value = false }
 }
-const registrationName = (record: { id: number, name: string | null }) => record.name?.trim() || '报名 #' + record.id
+const registrationName = (record: Pick<RegistrantRow, 'registrationNumber' | 'name'>) => record.name?.trim() || '报名 #' + record.registrationNumber
 const detailContact = computed(() => {
   const record = detail.value
   const result = { name: '', phone: '', fields: record?.form.fields.filter(field => !isContentField(field.type)) || [] }
@@ -265,7 +265,7 @@ const tableRows = computed(() => result.value.rows as unknown as Record<string, 
       <section class="registrant-detail-group">
         <h3>报名信息</h3>
         <dl class="detail-list">
-          <div><dt>报名编号</dt><dd>#{{ detail.id }}</dd></div>
+          <div><dt>报名编号</dt><dd>#{{ detail.registrationNumber }}</dd></div>
           <div><dt>表单版本</dt><dd>V{{ detail.form.version }}</dd></div>
           <div><dt>报名时间</dt><dd>{{ displayDate(detail.createdAt) }}</dd></div>
           <div><dt>修改次数</dt><dd>{{ detail.edits }}</dd></div>
@@ -290,7 +290,8 @@ const tableRows = computed(() => result.value.rows as unknown as Record<string, 
           </div>
           <div class="export-row">
             <UFormField label="明细表单版本" class="export-version">
-              <AdminSelect v-model="version" :items="versionOptions" :disabled="exporting" @update:model-value="resetExportSelection" />
+              <USelect v-model="version" :items="versionOptions" :disabled="exporting" size="lg" class="w-full"
+                :ui="{ content: 'z-[70] motion-reduce:animate-none' }" @update:model-value="resetExportSelection" />
             </UFormField>
             <UButton v-if="selectedForm" :href="baseExport + '&formId=' + version" external icon="i-lucide-download" variant="outline" color="neutral">下载明细 CSV</UButton>
           </div>

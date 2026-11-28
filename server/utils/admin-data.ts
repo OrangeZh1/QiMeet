@@ -168,8 +168,9 @@ export async function listRegistrations(eventId: number, query: Record<string, u
   const count = await first<{ total: number }>('SELECT COUNT(*) AS total' + condition, args)
   const total = count!.total
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)))
-  const results = await rows<{ id: number, name: string | null, phone: string | null, createdAt: string, version: number, edits: number }>(
-    `SELECT r.id,${rosterName.sql} AS name,${rosterPhone.sql} AS phone,r.created_at AS createdAt,r.edits,f.version` + condition + ' ORDER BY r.id DESC LIMIT ? OFFSET ?',
+  const results = await rows<{ id: number, registrationNumber: number, name: string | null, phone: string | null, createdAt: string, version: number, edits: number }>(
+    'SELECT r.id,(SELECT COUNT(*) FROM registrations numbered WHERE numbered.event_id=r.event_id AND numbered.id<=r.id) AS registrationNumber,' +
+    `${rosterName.sql} AS name,${rosterPhone.sql} AS phone,r.created_at AS createdAt,r.edits,f.version` + condition + ' ORDER BY r.id ASC LIMIT ? OFFSET ?',
     [...rosterName.args, ...rosterPhone.args, ...args, String(pageSize), String((page - 1) * pageSize)],
   )
   const attendance = await attendanceFor(eventId, results.map(row => row.id))
@@ -186,7 +187,7 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
   const form = formId ? await savedForm(eventId, formId) : null
   const checkpoints = await checkpointsFor(eventId)
   const columns = [
-    '报名编号', '姓名', '手机号', '报名表版本', '报名时间', '修改次数',
+    '序号', '报名编号', '姓名', '手机号', '报名表版本', '报名时间', '修改次数',
     ...checkpoints.flatMap(point => [point.title + ' · 签到时间', point.title + ' · 来源']),
   ]
   const customFields = form?.fields.filter(field => !isContentField(field.type)) || []
@@ -201,16 +202,21 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
   async function* csv() {
     yield '\uFEFF' + columns.map(csvCell).join(',') + '\r\n'
     let rowCount = 0
+    let scanned = 0
     let lastId = 0
     // Batch attendance and attachment metadata so exports never load attachment payloads.
     while (lastId < (until?.id ?? 0) && !event.node.res.destroyed) {
-      const results = await rows<StoredRegistration & { version: number }>(
-        `SELECT r.id,${name.sql} AS name,${phone.sql} AS phone,r.created_at AS createdAt,r.edits,${form ? 'r.answers' : 'NULL'} AS answers,f.version FROM registrations r JOIN form_versions f ON f.id=r.form_id ` +
-        'WHERE r.event_id=? AND r.id>? AND r.id<=?' + (formId ? ' AND r.form_id=?' : '') + ' ORDER BY r.id LIMIT 500',
-        [...name.args, ...phone.args, eventId, lastId, until!.id, ...(formId ? [formId] : [])],
+      const page = await rows<StoredRegistration & { version: number }>(
+        `SELECT r.id,r.form_id AS formId,${name.sql} AS name,${phone.sql} AS phone,r.created_at AS createdAt,r.edits,${form ? 'CAST(CASE WHEN r.form_id=? THEN r.answers END AS JSON)' : 'NULL'} AS answers,f.version FROM registrations r JOIN form_versions f ON f.id=r.form_id ` +
+        'WHERE r.event_id=? AND r.id>? AND r.id<=? ORDER BY r.id LIMIT 500',
+        [...name.args, ...phone.args, ...(form ? [form.id] : []), eventId, lastId, until!.id],
       )
-      if (!results.length) break
-      lastId = results.at(-1)!.id
+      if (!page.length) break
+      lastId = page.at(-1)!.id
+      const results = page.map((row, index) => ({ ...row, registrationNumber: scanned + index + 1 }))
+        .filter(row => !form || row.formId === form.id)
+      scanned += page.length
+      if (!results.length) continue
       const ids = results.map(row => row.id)
       const attendance = await attendanceFor(eventId, ids)
       const attachments = customFields.some(field => isFileField(field.type))
@@ -230,7 +236,7 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
         const answers = form ? shownAnswers(record, form, sensitive ? 'full' : 'masked') : {}
         const pointMap = new Map(attendance.get(record.id)?.map(point => [point.id, point]))
         const values = [
-          record.id, record.name, record.phone, record.version, displayDate(iso(record.createdAt)), record.edits,
+          rowCount + 1, record.registrationNumber, record.name, record.phone, record.version, displayDate(iso(record.createdAt)), record.edits,
           ...checkpoints.flatMap(point => {
             const saved = pointMap.get(point.id)
             return saved?.checkedAt ? [displayDate(saved.checkedAt), saved.source ? checkinSourceLabels[saved.source] : ''] : ['', '']
