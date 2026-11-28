@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync } from 'node:crypto'
 import mysql from 'mysql2/promise'
 
 const phone = '13900000001'
@@ -386,6 +386,55 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   assert.ok(full.includes(syntheticIdentity))
   const audit = await request(manage + 'audit' + eventQuery, { client: admin })
   assert.equal(audit[0].rowCount, 1)
+
+  await t.test('同一网络的 24 个账号可分别登录、报名、并发签到', async () => {
+    const password = randomUUID()
+    const salt = randomBytes(16).toString('hex')
+    const digest = salt + ':' + scryptSync(password, salt, 64).toString('hex')
+    const clients = []
+    for (let index = 0; index < 24; index++) {
+      const identifier = randomUUID() + '@example.test'
+      const [user] = await db.execute("INSERT INTO attendee_accounts(kind,identifier,password_hash) VALUES ('email',?,?)", [identifier, digest])
+      accountIds.push(user.insertId)
+      const client = {}
+      await post('/api/account/password', { kind: 'email', identifier, password, policyAccepted: true }, client)
+      client.accountCookie = client.cookie
+      clients.push(client)
+    }
+    await Promise.all(clients.map(client => post(attendee + 'register', { formId: newer.id, answers: {} }, client, 201)))
+    const confirmations = await Promise.all(clients.map(client => post(prefix, { point: directPoint }, client)))
+    assert.equal(confirmations.filter(item => !item.repeated).length, clients.length)
+    const retries = await Promise.all(clients.map(client => post(prefix, { point: directPoint }, client)))
+    assert.ok(retries.every(item => item.repeated))
+  })
+
+  await t.test('未绑定找回字段的表单也能导出姓名与手机号', async () => {
+    const contact = await post(manage + 'save-form' + eventQuery, {
+      formId: newer.id, fields: [
+        { id: fieldId.name, type: 'text', label: '姓名', required: true },
+        { id: fieldId.phone, type: 'phone', label: '手机号', required: true },
+      ],
+    }, admin)
+    const input = { formId: contact.id, answers: { [fieldId.name]: '仅表单姓名', [fieldId.phone]: '13900000004' } }
+    await post(attendee + 'register', input, {}, 201)
+    const summary = await request(manage + 'export' + eventQuery, { client: admin })
+    assert.ok(summary.includes('"仅表单姓名","13900000004"'))
+  })
+
+  await t.test('视频 Range 仅读取所请求的区间', async () => {
+    const id = randomUUID()
+    const name = slug + '-video.mp4'
+    const payload = Buffer.from('synthetic-video-payload')
+    await db.execute("INSERT INTO materials(id,name,kind,mime,digest,byte_count,payload) VALUES (?,?,'video','video/mp4',?,?,?)",
+      [id, name, createHash('sha256').update(id).digest('hex'), payload.length, payload])
+    coverFiles.push({ id, name })
+    await db.execute('INSERT INTO event_videos(event_id,material_id) VALUES (?,?)', [eventId, id])
+    for (const [range, status, expected] of [['bytes=1-3', 206, 'ynt'], ['bytes=-4', 206, 'load'], ['bytes=999-', 416, '']]) {
+      const response = await fetch(baseUrl + '/api/materials/' + id, { headers: { Range: range } })
+      assert.equal(response.status, status)
+      assert.equal(await response.text(), expected)
+    }
+  })
 
   const activeFixed = await qr(primaryPoint, 'fixed')
   const activeDynamic = await qr(extraPoint, 'dynamic')

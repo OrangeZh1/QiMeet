@@ -28,9 +28,12 @@
   width: min(100%, var(--event-width)); padding: 0; background: #fff;
 }
 .attendee-shell--event .attendee-footer {
-  width: min(100%, var(--event-width)); align-self: center; background: #fff; border-color: var(--event-line);
-  padding: 10px var(--event-gutter) calc(var(--event-dock-space) + 10px + env(safe-area-inset-bottom, 0px)); font-size: 12px;
+  width: min(100%, var(--event-width)); align-self: center; background: #f8fafc;
+  border-top: 1px solid var(--event-line); color: #58677d;
+  padding: 16px var(--event-gutter) calc(var(--event-dock-space) + 16px + env(safe-area-inset-bottom, 0px));
+  font-size: 12px; line-height: 1.65;
 }
+.attendee-shell--event .site-footer-copyright { max-width: 38em; margin-inline: auto; text-wrap: balance; }
 .event-detail { padding-bottom: calc(var(--event-dock-space) + env(safe-area-inset-bottom, 0px)); }
 .attendee-shell--event.attendee-shell--has-footer .event-detail { padding-bottom: 0; }
 .event-intro { padding: 15px var(--event-gutter) 0; }
