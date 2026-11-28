@@ -1,3 +1,4 @@
+import { pipeline } from 'node:stream/promises'
 import { randomBytes } from 'node:crypto'
 import type { PoolConnection } from 'mysql2/promise'
 import type { AdminEvent, FormVersion } from '#shared/models'
@@ -190,52 +191,62 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
   ]
   const customFields = form?.fields.filter(field => !isContentField(field.type)) || []
   columns.push(...customFields.map(field => field.label))
-  const lines = [columns.map(csvCell).join(',')]
-  let rowCount = 0
-  let lastId = 0
-  // Batch attendance and attachment metadata so exports never load attachment payloads.
-  for (;;) {
-    const results = await rows<StoredRegistration & { version: number }>(
-      'SELECT ' + registrationColumns + ',f.version FROM registrations r JOIN form_versions f ON f.id=r.form_id ' +
-      'WHERE r.event_id=? AND r.id>?' + (formId ? ' AND r.form_id=?' : '') + ' ORDER BY r.id LIMIT 500',
-      formId ? [eventId, lastId, formId] : [eventId, lastId],
-    )
-    if (!results.length) break
-    lastId = results.at(-1)!.id
-    const ids = results.map(row => row.id)
-    const attendance = await attendanceFor(eventId, ids)
-    const attachments = customFields.some(field => isFileField(field.type))
-      ? await rows<{ registrationId: number, fieldId: string, filename: string }>(
-        'SELECT registration_id AS registrationId,field_id AS fieldId,filename FROM attachments WHERE registration_id IN (' + ids.map(() => '?').join(',') + ')', ids,
-      ) : []
-    const filenames = new Map<string, string[]>()
-    for (const file of attachments) {
-      const key = file.registrationId + ':' + file.fieldId
-      const names = filenames.get(key)
-      if (names) names.push(file.filename)
-      else filenames.set(key, [file.filename])
-    }
-    for (const record of results) {
-      const answers = form ? shownAnswers(record, form, sensitive ? 'full' : 'masked') : {}
-      const pointMap = new Map(attendance.get(record.id)?.map(point => [point.id, point]))
-      const values = [
-        record.id, record.name, record.phone, record.version, displayDate(iso(record.createdAt)), record.edits,
-        ...checkpoints.flatMap(point => {
-          const saved = pointMap.get(point.id)
-          return saved?.checkedAt ? [displayDate(saved.checkedAt), saved.source ? checkinSourceLabels[saved.source] : ''] : ['', '']
-        }),
-        ...customFields.map(field => {
-          if (isFileField(field.type)) return filenames.get(record.id + ':' + field.id)?.join('；') || ''
-          const value = answers[field.id]
-          return Array.isArray(value) ? value.join('；') : value
-        }),
-      ]
-      lines.push(values.map(csvCell).join(','))
-      rowCount++
-    }
-  }
-  if (sensitive) await mutate('INSERT INTO export_audit (event_id,form_id,row_count) VALUES (?,?,?)', [eventId, formId!, rowCount])
+  const forms = form ? [form] : await formsFor(eventId)
+  const name = rosterContactColumn(forms, 'name')
+  const phone = rosterContactColumn(forms, 'phone')
+  const until = await first<{ id: number | null }>('SELECT MAX(id) AS id FROM registrations WHERE event_id=?', [eventId])
+  const audit = sensitive ? await mutate('INSERT INTO export_audit (event_id,form_id,row_count) VALUES (?,?,0)', [eventId, formId!]) : null
   const filename = conference.slug + (form ? '-v' + form.version : '-summary') + (sensitive ? '-full' : '') + '.csv'
   setResponseHeaders(event, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="' + filename + '"' })
-  return '\uFEFF' + lines.join('\r\n') + '\r\n'
+  async function* csv() {
+    yield '\uFEFF' + columns.map(csvCell).join(',') + '\r\n'
+    let rowCount = 0
+    let lastId = 0
+    // Batch attendance and attachment metadata so exports never load attachment payloads.
+    while (lastId < (until?.id ?? 0) && !event.node.res.destroyed) {
+      const results = await rows<StoredRegistration & { version: number }>(
+        `SELECT r.id,${name.sql} AS name,${phone.sql} AS phone,r.created_at AS createdAt,r.edits,${form ? 'r.answers' : 'NULL'} AS answers,f.version FROM registrations r JOIN form_versions f ON f.id=r.form_id ` +
+        'WHERE r.event_id=? AND r.id>? AND r.id<=?' + (formId ? ' AND r.form_id=?' : '') + ' ORDER BY r.id LIMIT 500',
+        [...name.args, ...phone.args, eventId, lastId, until!.id, ...(formId ? [formId] : [])],
+      )
+      if (!results.length) break
+      lastId = results.at(-1)!.id
+      const ids = results.map(row => row.id)
+      const attendance = await attendanceFor(eventId, ids)
+      const attachments = customFields.some(field => isFileField(field.type))
+        ? await rows<{ registrationId: number, fieldId: string, filename: string }>(
+          'SELECT registration_id AS registrationId,field_id AS fieldId,filename FROM attachments WHERE registration_id IN (' + ids.map(() => '?').join(',') + ')', ids,
+        ) : []
+      const filenames = new Map<string, string[]>()
+      for (const file of attachments) {
+        const key = file.registrationId + ':' + file.fieldId
+        const names = filenames.get(key)
+        if (names) names.push(file.filename)
+        else filenames.set(key, [file.filename])
+      }
+      // Count rows released to the response, including a partially downloaded batch.
+      const batch: string[] = []
+      for (const record of results) {
+        const answers = form ? shownAnswers(record, form, sensitive ? 'full' : 'masked') : {}
+        const pointMap = new Map(attendance.get(record.id)?.map(point => [point.id, point]))
+        const values = [
+          record.id, record.name, record.phone, record.version, displayDate(iso(record.createdAt)), record.edits,
+          ...checkpoints.flatMap(point => {
+            const saved = pointMap.get(point.id)
+            return saved?.checkedAt ? [displayDate(saved.checkedAt), saved.source ? checkinSourceLabels[saved.source] : ''] : ['', '']
+          }),
+          ...customFields.map(field => {
+            if (isFileField(field.type)) return filenames.get(record.id + ':' + field.id)?.join('；') || ''
+            const value = answers[field.id]
+            return Array.isArray(value) ? value.join('；') : value
+          }),
+        ]
+        batch.push(values.map(csvCell).join(','))
+        rowCount++
+      }
+      if (audit) await mutate('UPDATE export_audit SET row_count=? WHERE id=?', [rowCount, audit.insertId])
+      yield batch.join('\r\n') + '\r\n'
+    }
+  }
+  await pipeline(csv(), event.node.res)
 }

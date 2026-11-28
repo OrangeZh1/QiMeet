@@ -17,7 +17,8 @@ onMounted(() => {
   statusTimer = setInterval(() => { loadedAt.value = Date.now() }, 30000)
 })
 onBeforeUnmount(() => clearInterval(statusTimer))
-const canRegister = computed(() => Boolean(data.value?.registrationOpen && conference.value &&
+const canRegister = computed(() => Boolean(conference.value?.published && !conference.value.endedAt && !conference.value.registrationClosedAt &&
+  Date.parse(conference.value.registrationStartsAt) <= loadedAt.value &&
   Date.parse(conference.value.registrationEndsAt) > loadedAt.value))
 const registrationStatus = computed(() => {
   if (conference.value?.endedAt) return '活动已结束'

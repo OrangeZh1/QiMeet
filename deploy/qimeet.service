@@ -1,0 +1,18 @@
+[Unit]
+Description=QiMeet registration and check-in
+After=network.target
+
+[Service]
+Type=simple
+User=qimeet
+Group=qimeet
+WorkingDirectory=/www/wwwroot/bm.mcent.cn
+ExecStart=/www/server/nodejs/v24.22.1/bin/node /www/wwwroot/bm.mcent.cn/start.mjs
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

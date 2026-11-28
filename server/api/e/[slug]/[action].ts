@@ -107,7 +107,7 @@ async function register(event: RequestEvent, slug: string) {
 
   const { writeCookie, registration, registrationSms, activityTitle } = await transaction(async (db) => {
     // Share the event lock used by administrator edits so publication, schedule, and form version stay consistent.
-    const locked = await publishedConference(slug, db, true)
+    const locked = await publishedConference(slug, db, 'share')
     assertRegistrationOpen(locked)
     if ((await activeForm(locked.id, db)).id !== formId) fail(409, '报名表已有更新，请重新打开报名页')
     let registrationId: number
@@ -153,7 +153,7 @@ async function edit(event: RequestEvent, slug: string) {
   await attendeeSession(event, conference.id, true)
 
   return transaction(async (db) => {
-    const locked = await publishedConference(slug, db, true)
+    const locked = await publishedConference(slug, db, 'share')
     const record = await registrationFor(locked.id, session.registrationId, db, true)
     if (record.edits !== edits) fail(409, '报名记录已更新，请重新打开报名详情')
     if (!editOpen(locked, record.edits)) fail(409, '当前无法修改这份报名')
@@ -197,9 +197,9 @@ async function checkin(event: RequestEvent, slug: string, method: 'GET' | 'POST'
   const session = await attendeeSession(event, conference.id)
   throttle(event, 'attendee-checkin:' + conference.id, 240, 60000)
   return transaction(async (db) => {
-    const locked = await publishedConference(slug, db, true)
+    const locked = await publishedConference(slug, db, 'share')
     if (locked.endedAt) fail(410, '活动已结束，现场签到已关闭')
-    const checkpoint = await checkpointFor(locked.id, checkpointId, db, true)
+    const checkpoint = await checkpointFor(locked.id, checkpointId, db, 'share')
     // Recheck time-dependent validity after acquiring the same checkpoint lock used by revocation.
     if (decoded) verifyCheckpoint(checkpoint, decodeQr(q, locked.id))
     else verifyDirectCheckpoint(checkpoint)

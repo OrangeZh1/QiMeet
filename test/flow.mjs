@@ -134,10 +134,9 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   const initial = await request(attendee + 'details')
   assert.equal(initial.form.legacyContact, false)
   assert.equal(initial.identityRecovery, false)
-  const anonymousEntry = await request('/e/' + slug + '/record')
-  assert.ok(anonymousEntry.includes('id="record-recovery-entry"'))
-  assert.ok(anonymousEntry.includes('使用报名凭证'))
-  assert.ok(!anonymousEntry.includes('id="recovery-credential-'))
+  const anonymousEntry = await request('/e/' + slug + '/record?recover=1')
+  assert.ok(anonymousEntry.includes('报名专属凭证'))
+  assert.ok(anonymousEntry.includes('id="recovery-credential-'))
   assert.ok(!anonymousEntry.includes('id="recovery-name-'))
   // Represent a pre-migration form version without changing any registered history.
   await db.execute('UPDATE form_versions SET legacy_contact=1 WHERE id=?', [initial.form.id])
@@ -188,7 +187,7 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
     const firstTitle = html.match(/<title>([^<]*)<\/title>/)?.[1]
       ?.replace(/&(amp|lt|gt|quot|#39);/g, (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[entity])
     assert.equal(firstTitle, title, 'initial HTML title for ' + path)
-    assert.ok(html.includes('attendee-footer') && html.includes('© 活动组 &amp; 2026'), 'copyright for ' + path)
+    assert.ok(html.includes('attendee-footer') && html.includes(site.loginCopyright.replaceAll('&', '&amp;')), 'copyright for ' + path)
     if (path === entry) {
       assert.ok(html.includes('aria-label="活动封面，可左右滑动"'))
       assert.ok(html.includes('attendee-cover-track'))
@@ -234,7 +233,6 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   const firstDevice = {}
   const saved = await post(attendee + 'register', submission(original), firstDevice, 201)
   assert.match(saved.credential, /^(?:[2-9A-HJ-NP-Z]{4}-){3}[2-9A-HJ-NP-Z]{4}$/)
-  assert.match(saved.credential, /^([A-F0-9]{6}-){4}[A-F0-9]{6}$/)
   assert.equal(saved.registration.answers[fieldId.identity], syntheticIdentity)
   assert.equal(saved.registration.name, attendeeName)
   assert.equal(saved.registration.phone, phone)
@@ -341,9 +339,20 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   assert.ok(qrWithoutCookie.includes('id="recovery-name-'))
   assert.ok(qrWithoutCookie.includes('>专属凭证</button>'))
   await post(prefix, { q: fixed }, {}, 401)
-  const fixedCheckin = await post(prefix, { q: fixed }, weakDevice)
-  assert.equal(fixedCheckin.source, 'fixed')
-  assert.equal(fixedCheckin.repeated, false)
+  // A concurrent attendee must not need exclusive access to either shared configuration row.
+  await db.beginTransaction()
+  let fixedCheckin
+  try {
+    await db.execute('SELECT id FROM events WHERE id=? FOR SHARE', [eventId])
+    await db.execute('SELECT id FROM checkpoints WHERE id=? FOR SHARE', [primaryPoint])
+    const batch = await Promise.all([weakDevice, otherDevice].map(client => post(prefix, { q: fixed }, client)))
+    assert.equal(batch.filter(item => !item.repeated).length, 1)
+    assert.equal(batch[0].checkedAt, batch[1].checkedAt)
+    fixedCheckin = batch[0]
+    assert.equal(fixedCheckin.source, 'fixed')
+  } finally {
+    await db.rollback()
+  }
   const repeated = await post(prefix, { q: fixed }, otherDevice)
   assert.equal(repeated.repeated, true)
   assert.equal(repeated.checkedAt, fixedCheckin.checkedAt)

@@ -48,9 +48,17 @@ export function sameOrigin(event: RequestEvent) {
 }
 
 export function throttle(event: RequestEvent, scope: string, limit: number, window = 300000) {
-  const now = Date.now()
   const address = getRequestIP(event, { xForwardedFor: process.env.QI_TRUST_PROXY === '1' }) || 'local'
-  const key = scope + ':' + address
+  countRequests(event, 'ip:' + scope + ':' + address, limit, window)
+}
+
+export function throttleLogin(event: RequestEvent, scope: string, identifier: string, limit: number, window: number) {
+  throttle(event, scope, 600, window)
+  countRequests(event, 'contact:' + scope + ':' + hash(identifier), limit, window)
+}
+
+function countRequests(event: RequestEvent, key: string, limit: number, window: number) {
+  const now = Date.now()
   if (buckets.size >= 4096) {
     for (const [item, bucket] of buckets) if (bucket.until <= now) buckets.delete(item)
     if (buckets.size >= 4096 && !buckets.has(key)) fail(429, '请求较多，请稍后重试')

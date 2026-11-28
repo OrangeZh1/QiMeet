@@ -232,7 +232,7 @@ const codeDigest = (kind: ContactKind, identifier: string, intent: CodePurpose, 
 const verifiedColumn = (kind: ContactKind) => kind === 'phone' ? 'verified_phone' : 'verified_email'
 
 export async function deliverAttendeeCode(event: RequestEvent, kind: ContactKind, identifier: string, intent: CodePurpose) {
-  throttle(event, 'attendee-code:' + kind, 8, 600000)
+  throttleLogin(event, 'attendee-code:' + kind, identifier, 8, 600000)
   const deliver = await attendeeCodeDelivery(kind)
   const code = String(randomInt(100000, 1000000))
   const digest = codeDigest(kind, identifier, intent, code)
@@ -284,7 +284,7 @@ async function consumeAttendeeCode(db: PoolConnection, kind: ContactKind, identi
 export async function verifyAttendeeCode(
   event: RequestEvent, kind: ContactKind, identifier: string, intent: AccountIntent, code: string, password?: unknown,
 ) {
-  throttle(event, 'attendee-code-verify', 35, 300000)
+  throttleLogin(event, 'attendee-code-verify:' + kind, identifier, 35, 300000)
   if (!/^\d{6}$/.test(code)) fail(400, '请输入 6 位验证码')
   const newPassword = intent === 'register' ? registrationPassword(password) : undefined
   const result = await transaction(async (db) => {
@@ -339,7 +339,7 @@ function registrationPassword(value: unknown) {
 }
 
 export async function signInWithPassword(event: RequestEvent, kind: ContactKind, identifier: string, password: unknown) {
-  throttle(event, 'attendee-password-login', 15, 300000)
+  throttleLogin(event, 'attendee-password-login:' + kind, identifier, 15, 300000)
   if (typeof password !== 'string' || !password || password.length > attendeePasswordMax) fail(400, '请输入密码')
   const account = await first<AccountRow & { passwordHash: string | null }>(
     'SELECT id,kind,identifier,password_hash AS passwordHash FROM attendee_accounts WHERE kind=? AND identifier=?',

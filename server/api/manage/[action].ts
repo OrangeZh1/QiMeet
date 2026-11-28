@@ -122,8 +122,8 @@ export default defineEventHandler(async (event) => {
     }
     if (action === 'manual-checkin') {
       return transaction(async (db) => {
-        await conferenceById(eventId, db, true)
-        const point = await checkpointFor(eventId, positive(input.checkpointId), db, true)
+        await conferenceById(eventId, db, 'share')
+        const point = await checkpointFor(eventId, positive(input.checkpointId), db, 'share')
         const registration = await registrationFor(eventId, positive(input.registrationId), db)
         return recordCheckin(db, point.id, registration.id, 'manual')
       })

@@ -87,9 +87,11 @@ export async function materialContent(event: RequestEvent, id: string, published
   if (!uuidPattern.test(id)) fail(404, '找不到该素材')
   const requested = getQuery(event).preview
   const preview = !download && (requested === 'thumb' || requested === 'card' || requested === 'display') ? requested : undefined
-  const projection = preview ? 'COALESCE(v.payload,m.payload) AS payload,v.material_id IS NOT NULL AS hasPreview' : 'm.payload,0 AS hasPreview'
-  const material = await first<{ name: string, kind: MaterialKind, mime: string, digest: string, payload: Buffer, hasPreview: number }>(
-    'SELECT m.name,m.kind,m.mime,m.digest,' + projection + ' FROM materials m ' +
+  const rangeHeader = !download && getHeader(event, 'range')
+  const originalPayload = rangeHeader ? "IF(m.kind='video',NULL,m.payload)" : 'm.payload'
+  const projection = preview ? `COALESCE(v.payload,${originalPayload}) AS payload,v.material_id IS NOT NULL AS hasPreview` : originalPayload + ' AS payload,0 AS hasPreview'
+  const material = await first<{ name: string, kind: MaterialKind, mime: string, digest: string, byteCount: number, payload: Buffer, hasPreview: number }>(
+    'SELECT m.name,m.kind,m.mime,m.digest,m.byte_count AS byteCount,' + projection + ' FROM materials m ' +
     (preview ? 'LEFT JOIN material_image_previews v ON v.material_id=m.id AND v.variant=? AND m.kind=\'image\' ' : '') + 'WHERE m.id=?' +
     (publishedOnly
       ? " AND ((m.kind='image' AND (EXISTS (SELECT 1 FROM events e WHERE e.cover_material_id=m.id AND e.published=1 AND e.deleted_at IS NULL)" +
@@ -119,19 +121,23 @@ export async function materialContent(event: RequestEvent, id: string, published
   })
   if (!attachment && material.kind === 'image' && imageNotModified(event, material.digest, true, !publishedOnly)) return null
   if (!attachment && material.kind === 'video') {
-    const length = material.payload.length
+    const length = material.byteCount
     setResponseHeader(event, 'accept-ranges', 'bytes')
-    const header = getHeader(event, 'range')
-    if (header) {
-      const selected = videoRange(header, length)
+    if (rangeHeader) {
+      const selected = videoRange(rangeHeader, length)
       if (!selected) {
         setResponseStatus(event, 416)
         setResponseHeader(event, 'content-range', 'bytes */' + length)
         return Buffer.alloc(0)
       }
+      const part = await first<{ bytes: Buffer }>(
+        'SELECT SUBSTRING(payload,?,?) AS bytes FROM materials WHERE id=? AND digest=?',
+        [selected.start + 1, selected.end - selected.start + 1, id, material.digest],
+      )
+      if (!part) fail(404, '找不到该素材')
       setResponseStatus(event, 206)
       setResponseHeader(event, 'content-range', 'bytes ' + selected.start + '-' + selected.end + '/' + length)
-      return material.payload.subarray(selected.start, selected.end + 1)
+      return part.bytes
     }
   }
   return material.payload

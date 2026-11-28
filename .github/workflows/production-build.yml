@@ -10,6 +10,19 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: qimeet_delivery_test
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: isolated-test-user
+          MYSQL_ROOT_PASSWORD: isolated-test-root
+        ports:
+          - 33060:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -21,7 +34,6 @@ jobs:
       - name: 安装依赖并验证
         run: |
           pnpm install --frozen-lockfile
-          node --test test/auth-and-help.mjs test/registration-migration.mjs test/registration-notifications.mjs test/wechat-link.mjs
       - name: 构建生产制品
         run: |
           pnpm build
@@ -31,10 +43,14 @@ jobs:
           # Iconify's emoji/test module is imported by its production entry point.
           find .output -type d \( -name test -o -name tests -o -name __tests__ -o -name coverage -o -name .git -o -name .cache \) \
             ! -path '.output/server/node_modules/@iconify/utils/lib/emoji/test' -prune -exec rm -r -- {} +
+          ln -s ../.output/server/node_modules scripts/node_modules
           tar --exclude='*.map' \
-            -czf qimeet-linux.tar.gz .output database scripts/setup.mjs REVISION
+            -czf qimeet-linux.tar.gz .output database scripts/setup.mjs scripts/node_modules deploy/qimeet.service REVISION
           sha256sum qimeet-linux.tar.gz > qimeet-linux.tar.gz.sha256
-      - name: 验证制品可独立启动
+      - name: 干净制品迁移、真实 MySQL 全流程及并发验收
+        env:
+          QI_DATABASE_URL: mysql://fixture:isolated-test-user@127.0.0.1:33060/qimeet_delivery_test
+          QI_ORIGIN: http://127.0.0.1:3086
         run: |
           smoke="$(mktemp -d "$RUNNER_TEMP/qimeet-smoke.XXXXXX")"
           pid=''
@@ -48,11 +64,17 @@ jobs:
           if (image.subarray(8, 12).toString() !== 'WEBP') throw new Error('Invalid bundled WebP encoder')
           NODE
           )
+          export QI_SIGNING_KEY="$(openssl rand -hex 32)" QI_DATA_KEY="$(openssl rand -hex 32)"
+          export QI_TEST_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          node "$smoke/scripts/setup.mjs" migrate
+          node "$smoke/scripts/setup.mjs" migrate
+          QI_ADMIN_PASSWORD="$QI_TEST_ADMIN_PASSWORD" node "$smoke/scripts/setup.mjs" admin
           NITRO_HOST=127.0.0.1 NITRO_PORT=3086 node "$smoke/.output/server/index.mjs" > "$smoke/startup.log" 2>&1 &
           pid=$!
           for attempt in {1..30}; do
             if curl --silent --fail --dump-header "$smoke/headers" --output /dev/null http://127.0.0.1:3086/brand/favicon.png; then
               grep -qi '^cache-control:.*max-age=3600' "$smoke/headers"
+              node --test --test-concurrency=1 test/*.mjs
               exit 0
             fi
             if ! kill -0 "$pid" 2>/dev/null; then break; fi

@@ -28,14 +28,17 @@ export const editOpen = (conference: Conference, edits: number) =>
   (conference.editPolicy === 'unlimited' || edits === 0) &&
   (conference.editDeadline === 'manual' || registrationOpen(conference))
 
-export async function conferenceById(id: number, db?: PoolConnection, lock = false) {
-  const row = await first<ConferenceRow>("SELECT " + eventColumns + " FROM events e WHERE e.id=? AND e.deleted_at IS NULL" + (lock ? ' FOR UPDATE' : ''), [id], db)
+type RowLock = boolean | 'share'
+const lockClause = (lock: RowLock) => lock === 'share' ? ' FOR SHARE' : lock ? ' FOR UPDATE' : ''
+
+export async function conferenceById(id: number, db?: PoolConnection, lock: RowLock = false) {
+  const row = await first<ConferenceRow>("SELECT " + eventColumns + " FROM events e WHERE e.id=? AND e.deleted_at IS NULL" + lockClause(lock), [id], db)
   if (!row) fail(404, '找不到活动')
   return eventDates(row)
 }
-export async function publishedConference(slug: string, db?: PoolConnection, lock = false) {
+export async function publishedConference(slug: string, db?: PoolConnection, lock: RowLock = false) {
   if (slug.length > 64 || !slugPattern.test(slug)) fail(404, '活动不存在或尚未发布')
-  const row = await first<ConferenceRow>('SELECT ' + eventColumns + ' FROM events e WHERE e.slug=? AND e.published=1 AND e.deleted_at IS NULL' + (lock ? ' FOR UPDATE' : ''), [slug], db)
+  const row = await first<ConferenceRow>('SELECT ' + eventColumns + ' FROM events e WHERE e.slug=? AND e.published=1 AND e.deleted_at IS NULL' + lockClause(lock), [slug], db)
   if (!row) fail(404, '活动不存在或尚未发布')
   return eventDates(row, true)
 }
@@ -127,9 +130,9 @@ export async function checkpointsFor(eventId: number, db?: PoolConnection) {
   )
   return result.map(checkpointDates)
 }
-export async function checkpointFor(eventId: number, id: number, db?: PoolConnection, lock = false) {
+export async function checkpointFor(eventId: number, id: number, db?: PoolConnection, lock: RowLock = false) {
   const row = await first<StoredCheckpoint>(
-    'SELECT ' + checkpointColumns + ' FROM checkpoints p WHERE p.event_id=? AND p.id=?' + (lock ? ' FOR UPDATE' : ''),
+    'SELECT ' + checkpointColumns + ' FROM checkpoints p WHERE p.event_id=? AND p.id=?' + lockClause(lock),
     [eventId, id], db,
   )
   if (!row) fail(404, '签到环节不存在')
@@ -160,7 +163,7 @@ export async function recordCheckin(db: PoolConnection, checkpointId: number, re
     repeated = true
   }
   const result = await first<{ checkedAt: string, source: Attendance['source'] }>(
-    'SELECT checked_at AS checkedAt,source FROM checkins WHERE checkpoint_id=? AND registration_id=? FOR UPDATE',
+    'SELECT checked_at AS checkedAt,source FROM checkins WHERE checkpoint_id=? AND registration_id=? FOR SHARE',
     [checkpointId, registrationId], db,
   )
   return { checkedAt: iso(result!.checkedAt), source: result!.source, repeated }
