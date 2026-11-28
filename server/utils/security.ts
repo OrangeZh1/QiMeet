@@ -52,8 +52,8 @@ export function throttle(event: RequestEvent, scope: string, limit: number, wind
   countRequests(event, 'ip:' + scope + ':' + address, limit, window)
 }
 
-export function throttleLogin(event: RequestEvent, scope: string, identifier: string, limit: number, window: number) {
-  throttle(event, scope, 600, window)
+export function throttleLogin(event: RequestEvent, scope: string, identifier: string, limit: number, window: number, ipLimit = 600) {
+  throttle(event, scope, ipLimit, window)
   countRequests(event, 'contact:' + scope + ':' + hash(identifier), limit, window)
 }
 

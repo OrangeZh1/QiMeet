@@ -232,7 +232,7 @@ const codeDigest = (kind: ContactKind, identifier: string, intent: CodePurpose, 
 const verifiedColumn = (kind: ContactKind) => kind === 'phone' ? 'verified_phone' : 'verified_email'
 
 export async function deliverAttendeeCode(event: RequestEvent, kind: ContactKind, identifier: string, intent: CodePurpose) {
-  throttleLogin(event, 'attendee-code:' + kind, identifier, 8, 600000)
+  throttleLogin(event, 'attendee-code:' + kind, identifier, 20, 600000, 1200)
   const deliver = await attendeeCodeDelivery(kind)
   const code = String(randomInt(100000, 1000000))
   const digest = codeDigest(kind, identifier, intent, code)
