@@ -79,8 +79,10 @@ const checkinLink = (point: number) => {
   <NuxtLayout name="attendee" event-page navigation>
     <article v-if="conference && data" class="event-detail">
       <section class="event-intro" aria-labelledby="attendee-title">
-        <div v-if="coverImages.length" class="event-poster">
-          <AttendeeCoverCarousel :images="coverImages" />
+        <div v-if="coverImages.length" class="event-poster-stage">
+          <div class="event-poster">
+            <AttendeeCoverCarousel :images="coverImages" />
+          </div>
         </div>
         <h1 id="attendee-title" class="attendee-heading">{{ conference.title }}</h1>
         <div v-if="hasRegistrationAction || directCheckpoints.length" class="event-enrollment">
@@ -123,7 +125,10 @@ const checkinLink = (point: number) => {
       <section v-if="conference.agenda?.length" class="event-section">
         <h2>活动流程</h2>
         <div v-for="[day, group] in flowDays" :key="day" class="event-flow-day">
-          <p class="event-flow-date"><time :datetime="day">{{ group.label }}</time></p>
+          <p class="event-flow-date">
+            <UIcon name="i-lucide-calendar-days" aria-hidden="true" />
+            <time :datetime="day">{{ group.label }}</time>
+          </p>
           <ol class="event-flow-list">
             <li v-for="item in group.items" :key="item.id" class="event-flow-item">
               <div class="event-flow-time">
@@ -133,10 +138,8 @@ const checkinLink = (point: number) => {
                   <time :datetime="item.endsAt">{{ crossesDay(item.startsAt, item.endsAt) ? displayDate(item.endsAt) : flowTime(item.endsAt) }}</time>
                 </template>
               </div>
-              <div>
-                <h3>{{ item.title }}</h3>
-                <p v-if="item.description">{{ item.description }}</p>
-              </div>
+              <h3>{{ item.title }}</h3>
+              <p v-if="item.description">{{ item.description }}</p>
             </li>
           </ol>
         </div>
@@ -147,18 +150,23 @@ const checkinLink = (point: number) => {
         <p v-if="openCheckpoints.length" class="event-check-in-note">从底部选择可用的签到方式。</p>
         <ul class="event-checkpoints">
           <li v-for="checkpoint in data.checkpoints" :key="checkpoint.id">
+            <span class="event-checkpoint-icon" aria-hidden="true"><UIcon name="i-lucide-ticket-check" /></span>
             <div class="event-checkpoint-copy">
               <strong>{{ checkpoint.title }}</strong>
-              <span class="event-checkpoint-state" :data-live="!!checkedIn[checkpoint.id] || checkpointState(checkpoint) === '签到中'">
-                {{ checkedIn[checkpoint.id] ? '已签到 · ' + attendeeCheckinSourceLabel(checkedIn[checkpoint.id]!) : checkpointState(checkpoint) }}
-              </span>
+              <span class="event-checkpoint-time">{{ checkpointTime(checkpoint) }}</span>
             </div>
-            <span class="event-checkpoint-time">{{ checkpointTime(checkpoint) }}</span>
+            <span class="event-checkpoint-state" :data-live="!!checkedIn[checkpoint.id] || checkpointState(checkpoint) === '签到中'">
+              {{ checkedIn[checkpoint.id] ? '已签到 · ' + attendeeCheckinSourceLabel(checkedIn[checkpoint.id]!) : checkpointState(checkpoint) }}
+            </span>
           </li>
         </ul>
       </section>
 
-      <div class="event-action-bar" :class="{ 'event-action-bar-paired': actionCount === 2, 'event-action-bar-three': actionCount === 3 }">
+      <div class="event-action-bar" :class="{
+        'event-action-bar-transparent': actionCount === 1 && canRegister && !data.recognized,
+        'event-action-bar-paired': actionCount === 2,
+        'event-action-bar-three': actionCount === 3,
+      }">
         <NuxtLink v-if="hasRegistrationAction" class="event-enroll-action"
           :class="{ 'event-enroll-secondary': openCheckpoints.length }"
           :to="registrationLink">{{ actionText }}</NuxtLink>
