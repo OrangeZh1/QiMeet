@@ -32,7 +32,7 @@ const emptyTitle = computed(() => !result.value
   : appliedSearch.value ? '没有匹配的用户' : '暂无注册用户')
 const kinds = { phone: '手机号', email: '邮箱', wechat: '微信' }
 const columns = [
-  { id: 'sequence', header: '序号' },
+  { accessorKey: 'id', header: '序号' },
   { accessorKey: 'avatarUrl', header: '头像' },
   { accessorKey: 'displayName', header: '名称' },
   { accessorKey: 'phone', header: '手机号' },
@@ -198,7 +198,6 @@ async function confirmAction() {
       <p v-if="error" class="feedback error panel-message" role="alert">{{ error }}</p>
       <div class="table-scroll list-table" :aria-busy="!!pending">
         <ConsoleDataTable :data="result?.rows ?? []" :columns="columns" :show-sequence="false" :client-pagination="false" :empty-title="emptyTitle">
-          <template #sequence-cell="{ row }">{{ (page - 1) * pageSize + row.index + 1 }}</template>
           <template #avatarUrl-cell="{ row }">
             <span class="user-avatar">
               <img :src="String(row.original.avatarUrl || brand.defaultAvatar)" alt="" width="34" height="34" loading="lazy" />

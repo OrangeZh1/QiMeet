@@ -141,13 +141,19 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   // Represent a pre-migration form version without changing any registered history.
   await db.execute('UPDATE form_versions SET legacy_contact=1 WHERE id=?', [initial.form.id])
   assert.equal((await request(attendee + 'details')).identityRecovery, true)
+  const legacyClient = {}
   const legacy = await post(attendee + 'register', {
     name: '历史表单', phone: '13900000002', formId: initial.form.id, answers: {},
-  }, {}, 201)
+  }, legacyClient, 201)
   assert.equal(legacy.registration.form.legacyContact, true)
   assert.equal(legacy.registration.registrationNumber, 1)
   assert.equal(legacy.registration.name, '历史表单')
   assert.equal((await post(attendee + 'recover', { name: '历史表单', phone: '13900000002' }, {})).fullAccess, false)
+  const legacyEdit = await post(attendee + 'edit', {
+    formId: initial.form.id, edits: 0, name: '历史表单更名', answers: {},
+  }, legacyClient)
+  assert.equal(legacyEdit.name, '历史表单更名')
+  assert.equal(legacyEdit.phone, '13900000002')
   const primaryPoint = event.checkpoints[0].id
   const extraPoint = (await post(manage + 'save-checkpoint' + eventQuery, {
     title: '第二环节', qrMode: 'both', startsAt: isoFromNow(-1), endsAt: isoFromNow(2),
@@ -302,13 +308,16 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   assert.equal(unmatched.registration.phone, null)
   assert.equal((await post(attendee + 'recover', { credential: unmatched.credential }, {})).id, unmatched.registration.id)
   await post(attendee + 'recover', { name: '未采集的姓名', phone: '13900000003' }, {}, 404)
-  await post(attendee + 'edit', { formId: form.id, edits: 0, answers: { ...original.answers, [fieldId.name]: '篡改' } }, otherDevice, 400)
+  await post(attendee + 'edit', { formId: form.id, edits: 0, answers: { ...original.answers, [fieldId.phone]: 'abc' } }, otherDevice, 400)
+  await post(attendee + 'edit', { formId: form.id, edits: 0, answers: {
+    ...original.answers, [fieldId.name]: legacyEdit.name, [fieldId.phone]: legacyEdit.phone,
+  } }, otherDevice, 409)
+  const changedName = '更名来宾'
+  const changedPhone = '13900000005'
   const revised = {
     formId: form.id, edits: 0, removeAttachments: [removed.id],
-    answers: { ...original.answers, [fieldId.text]: '新回答' },
+    answers: { ...original.answers, [fieldId.text]: '新回答', [fieldId.name]: changedName, [fieldId.phone]: '+86 ' + changedPhone },
   }
-  delete revised.answers[fieldId.name]
-  delete revised.answers[fieldId.phone]
   const attempts = await Promise.all([0, 1].map(async () => {
     const response = await fetch(baseUrl + attendee + 'edit', {
       method: 'POST', headers: { Cookie: otherDevice.cookie, Origin: baseUrl },
@@ -323,8 +332,12 @@ test('报名、找回、历史表单编辑、附件和签到', async (t) => {
   assert.equal(edited.canEdit, false)
   assert.equal(edited.answers[fieldId.text], '新回答')
   assert.deepEqual(edited.attachments.map(file => file.filename).sort(), ['替换资料.pdf', '保留.pdf'].sort())
-  assert.equal(edited.answers[fieldId.name], attendeeName)
-  assert.equal(edited.answers[fieldId.phone], phone)
+  assert.deepEqual([edited.answers[fieldId.name], edited.answers[fieldId.phone]], [changedName, changedPhone])
+  assert.deepEqual([edited.name, edited.phone], [changedName, changedPhone])
+  await post(attendee + 'recover', { name: attendeeName, phone }, {}, 404)
+  assert.equal((await post(attendee + 'recover', { name: changedName, phone: changedPhone }, {})).id, edited.id)
+  const roster = await request(manage + 'registrants' + eventQuery + '&q=' + changedPhone, { client: admin })
+  assert.deepEqual(roster.rows.map(row => [row.name, row.phone]), [[changedName, changedPhone]])
   assert.equal(await request(attendee + 'attachment?id=' + retained.id, { client: otherDevice }), pdf + '\nretained')
   await request(attachmentPath, { client: otherDevice, status: 404 })
 

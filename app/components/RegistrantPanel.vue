@@ -21,7 +21,7 @@ const { data: starting, error: initialError } = await useAsyncData('roster-' + e
 )
 const result = ref(starting.value || { total: 0, page: 1, pageSize: registrantDefaultPageSize, rows: [] })
 const columns = [
-  { id: 'sequence', header: '序号' },
+  { accessorKey: 'registrationNumber', header: '序号' },
   { accessorKey: 'name', header: '姓名' }, { accessorKey: 'phone', header: '手机号' },
   { accessorKey: 'version', header: '表单版本' }, { accessorKey: 'createdAt', header: '报名时间' },
   { id: 'checkins', header: '签到' }, { id: 'actions', header: '操作' },
@@ -215,7 +215,6 @@ const tableRows = computed(() => result.value.rows as unknown as Record<string, 
       <p v-if="error || notice" class="feedback panel-message" :class="{ error }" :role="error ? 'alert' : 'status'">{{ error || notice }}</p>
       <div class="table-scroll list-table">
         <ConsoleDataTable :data="tableRows" :columns="columns" :show-sequence="false" :client-pagination="false" empty-title="暂无匹配的报名">
-          <template #sequence-cell="{ row }">{{ (page - 1) * pageSize + row.index + 1 }}</template>
           <template #name-cell="{ row }">{{ registrationName(row.original) }}</template>
           <template #phone-cell="{ row }">{{ row.original.phone || '—' }}</template>
           <template #version-cell="{ row }">V{{ row.original.version }}</template>

@@ -1,6 +1,7 @@
 import Busboy from 'busboy'
 import { randomUUID } from 'node:crypto'
 import type { PoolConnection } from 'mysql2/promise'
+import type { StoredRegistration } from './registrations'
 import { isContentField, isFileField, type Answer, type Attachment, type FormVersion } from '#shared/models'
 
 type UploadedPart = { filename: string, bytes: Buffer }
@@ -99,7 +100,6 @@ function answersFor(form: FormVersion, input: unknown, consent: boolean, previou
       }
       const entered = text(value, field.contactRole === 'name' ? 80 : 30, field.label, field.required)
       const normalized = entered && field.contactRole === 'phone' ? phone(entered, field.label) : entered
-      if (previous && normalized !== (oldValue ?? '')) fail(400, field.label + '用于找回报名，提交后不能修改')
       if (normalized) answers[field.id] = normalized
       continue
     }
@@ -133,9 +133,19 @@ function answersFor(form: FormVersion, input: unknown, consent: boolean, previou
 }
 
 export async function prepareAttendeeSubmission(
-  form: FormVersion, submission: Submission, consent: boolean, previous?: Record<string, Answer>,
+  form: FormVersion, submission: Submission, consent: boolean, previous?: StoredRegistration,
 ) {
-  const answers = answersFor(form, submission.payload.answers, consent, previous)
+  const answers = answersFor(form, submission.payload.answers, consent, previous?.answers)
+  function contact(role: 'name' | 'phone') {
+    if (form.legacyContact) {
+      const value = submission.payload[role]
+      if (previous && value === undefined) return previous[role]
+      return role === 'name' ? text(value, 80, '姓名') : phone(value)
+    }
+    const field = form.fields.find(field => field.contactRole === role)
+    const value = field && answers[field.id]
+    return typeof value === 'string' ? value : null
+  }
   const fileFields = form.fields.filter(field => isFileField(field.type))
   const remove = submission.payload.removeAttachments
   if (remove !== undefined && (!previous || !Array.isArray(remove) ||
@@ -155,6 +165,7 @@ export async function prepareAttendeeSubmission(
     }
   }
   return {
+    name: contact('name'), phone: contact('phone'),
     answers, uploads, removals: new Set<string>(Array.isArray(remove) ? remove : []), fileFields,
     legacyContact: form.legacyContact,
     identityConsented: consent && form.fields.some(field => field.type === 'identity'),

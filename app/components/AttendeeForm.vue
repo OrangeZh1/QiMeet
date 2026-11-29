@@ -30,12 +30,12 @@ const fieldErrors = computed<Record<string, string>>(() => {
   const errors: Record<string, string> = {}
   if (!showValidation.value) return errors
 
-  if (props.form.legacyContact && !editing) {
+  if (props.form.legacyContact) {
     if (!name.value.trim()) errors['attendee-registration-name'] = '请填写姓名'
     if (!phone.value.trim()) errors['attendee-registration-phone'] = '请填写报名手机号'
   }
   for (const field of props.form.fields) {
-    if (!field.required || isContentField(field.type) || (editing && field.contactRole)) continue
+    if (!field.required || isContentField(field.type)) continue
     const id = fieldInputId(field.id)
     if (isFileField(field.type)) {
       if (!activeFiles(field)) errors[id] = '请上传' + field.label
@@ -137,7 +137,8 @@ async function submit() {
       formId: props.form.id, answers, identityConsent: consent.value,
       ...(props.registration
         ? { edits: props.registration.edits, removeAttachments: [...removals] }
-        : props.form.legacyContact ? { name: name.value, phone: phone.value } : {}),
+        : {}),
+      ...(props.form.legacyContact ? { name: name.value, phone: phone.value } : {}),
     }))
     for (const [id, pending] of Object.entries(files)) for (const file of pending) data.append(id, file)
 
@@ -161,13 +162,13 @@ async function submit() {
 <template>
   <form class="attendee-input-form" :class="{ 'signup-form': fixedSubmit }" novalidate @submit.prevent="submit">
     <div v-if="form.legacyContact" class="attendee-field">
-      <label for="attendee-registration-name">姓名 <span v-if="!editing" class="attendee-required" aria-hidden="true">*</span></label>
-      <input id="attendee-registration-name" v-model.trim="name" :readonly="editing" maxlength="80" required autocomplete="name" v-bind="errorAttributes('attendee-registration-name')" />
+      <label for="attendee-registration-name">姓名 <span class="attendee-required" aria-hidden="true">*</span></label>
+      <input id="attendee-registration-name" v-model.trim="name" maxlength="80" required autocomplete="name" v-bind="errorAttributes('attendee-registration-name')" />
       <p v-if="fieldErrors['attendee-registration-name']" id="attendee-registration-name-error" class="attendee-field-error">{{ fieldErrors['attendee-registration-name'] }}</p>
     </div>
     <div v-if="form.legacyContact" class="attendee-field">
-      <label for="attendee-registration-phone">报名手机号 <span v-if="!editing" class="attendee-required" aria-hidden="true">*</span></label>
-      <input id="attendee-registration-phone" v-model.trim="phone" :readonly="editing" maxlength="30" required type="tel" inputmode="tel" autocomplete="tel" v-bind="errorAttributes('attendee-registration-phone')" />
+      <label for="attendee-registration-phone">报名手机号 <span class="attendee-required" aria-hidden="true">*</span></label>
+      <input id="attendee-registration-phone" v-model.trim="phone" maxlength="30" required type="tel" inputmode="tel" autocomplete="tel" v-bind="errorAttributes('attendee-registration-phone')" />
       <p v-if="fieldErrors['attendee-registration-phone']" id="attendee-registration-phone-error" class="attendee-field-error">{{ fieldErrors['attendee-registration-phone'] }}</p>
     </div>
     <template v-for="field in form.fields" :key="field.id">
@@ -226,7 +227,7 @@ async function submit() {
         <label :for="fieldInputId(field.id)">{{ field.label }} <span v-if="field.required" class="attendee-required" aria-hidden="true">*</span></label>
         <textarea v-if="field.type === 'textarea'" :id="fieldInputId(field.id)" v-model="answers[field.id]" :required="field.required" maxlength="4000" v-bind="errorAttributes(fieldInputId(field.id))"></textarea>
         <input
-          v-else :id="fieldInputId(field.id)" v-model="answers[field.id]" :required="field.required" :readonly="editing && !!field.contactRole"
+          v-else :id="fieldInputId(field.id)" v-model="answers[field.id]" :required="field.required"
           :type="field.type === 'phone' ? 'tel' : 'text'" :inputmode="field.type === 'phone' ? 'tel' : 'text'"
           :maxlength="field.contactRole === 'name' ? 80 : field.type === 'identity' ? 18 : field.type === 'phone' ? 30 : 500"
           :autocomplete="field.type === 'phone' ? 'tel' : 'off'"

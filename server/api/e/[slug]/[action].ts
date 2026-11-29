@@ -93,9 +93,7 @@ async function register(event: RequestEvent, slug: string) {
     const value = field ? prepared.answers[field.id] : undefined
     return typeof value === 'string' ? value : null
   }
-  const contactAnswer = (role: 'name' | 'phone') => fieldAnswer(currentForm.fields.find(field => field.contactRole === role))
-  const name = currentForm.legacyContact ? text(submission.payload.name, 80, '姓名') : contactAnswer('name')
-  const contact = currentForm.legacyContact ? phone(submission.payload.phone) : contactAnswer('phone')
+  const { name, phone: contact } = prepared
   const phoneFields = currentForm.fields.filter(field => field.type === 'phone')
   const smsPhoneField = phoneFields.find(field => field.smsRole === 'phone') ?? phoneFields.find(field => field.contactRole === 'phone')
   const smsPhone = smsPhoneField ? fieldAnswer(smsPhoneField)
@@ -149,7 +147,7 @@ async function edit(event: RequestEvent, slug: string) {
     fail(409, '报名记录已更新，请重新打开报名详情')
   }
   const prepared = await prepareAttendeeSubmission(form, submission,
-    Boolean(before.identityConsentedAt) || submission.payload.identityConsent === true, before.answers)
+    Boolean(before.identityConsentedAt) || submission.payload.identityConsent === true, before)
   await attendeeSession(event, conference.id, true)
 
   return transaction(async (db) => {
@@ -158,11 +156,16 @@ async function edit(event: RequestEvent, slug: string) {
     if (record.edits !== edits) fail(409, '报名记录已更新，请重新打开报名详情')
     if (!editOpen(locked, record.edits)) fail(409, '当前无法修改这份报名')
     const removals = validateAttendeeAttachments(prepared, await attachmentsFor(record.id, db))
+    try {
+      await mutate(
+        'UPDATE registrations SET name=?,phone=?,answers=?,identity_consented_at=COALESCE(identity_consented_at,?),edits=edits+1,updated_at=UTC_TIMESTAMP(3) WHERE id=?',
+        [prepared.name, prepared.phone, JSON.stringify(prepared.answers), prepared.identityConsented ? utc() : null, record.id], db,
+      )
+    } catch (error) {
+      if (isDuplicate(error)) fail(409, '该姓名和手机号已用于本活动的另一份报名')
+      throw error
+    }
     await saveAttendeeAttachments(db, record.id, prepared, removals)
-    await mutate(
-      'UPDATE registrations SET answers=?, identity_consented_at=COALESCE(identity_consented_at,?), edits=edits+1, updated_at=UTC_TIMESTAMP(3) WHERE id=?',
-      [JSON.stringify(prepared.answers), prepared.identityConsented ? utc() : null, record.id], db,
-    )
     return recordView(locked, await registrationFor(locked.id, record.id, db), 'full', db)
   })
 }
