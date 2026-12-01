@@ -102,7 +102,8 @@ const checkinStatus = computed(() => {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
   overflow: hidden; overflow-wrap: anywhere; color: #485a77; font-size: clamp(14px, 1.4vw, 17px);
 }
-.projection-cover { width: 100%; max-height: 270px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 7px; background: #e9edf4; }
+.projection-cover { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 7px; background: #e9edf4; }
+.projection-cover :deep(.attendee-cover-slide img) { object-fit: contain; }
 .projection-facts { display: grid; margin: 0; }
 .projection-facts > div { display: grid; grid-template-columns: minmax(72px,.3fr) minmax(0,1fr); gap: 8px; padding-block: 9px; border-bottom: 1px solid #e3eaf7; }
 .projection-facts dt { color: #58657d; }
