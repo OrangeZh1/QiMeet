@@ -185,14 +185,19 @@ function csvCell(value: unknown) {
 export async function exportRegistrants(event: RequestEvent, eventId: number, formId: number | undefined, sensitive: boolean) {
   const conference = await conferenceById(eventId)
   const form = formId ? await savedForm(eventId, formId) : null
+  const forms = form ? [form] : await formsFor(eventId)
+  const formsById = new Map(forms.map(item => [item.id, item]))
   const checkpoints = await checkpointsFor(eventId)
   const columns = [
     '序号', '报名编号', '姓名', '手机号', '报名表版本', '报名时间', '修改次数',
     ...checkpoints.flatMap(point => [point.title + ' · 签到时间', point.title + ' · 来源']),
   ]
-  const customFields = form?.fields.filter(field => !isContentField(field.type)) || []
+  const fieldsById = new Map<string, FormVersion['fields'][number]>()
+  for (const item of forms) for (const field of item.fields) {
+    if (!isContentField(field.type) && !fieldsById.has(field.id)) fieldsById.set(field.id, field)
+  }
+  const customFields = [...fieldsById.values()]
   columns.push(...customFields.map(field => field.label))
-  const forms = form ? [form] : await formsFor(eventId)
   const name = rosterContactColumn(forms, 'name')
   const phone = rosterContactColumn(forms, 'phone')
   const until = await first<{ id: number | null }>('SELECT MAX(id) AS id FROM registrations WHERE event_id=?', [eventId])
@@ -207,7 +212,7 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
     // Batch attendance and attachment metadata so exports never load attachment payloads.
     while (lastId < (until?.id ?? 0) && !event.node.res.destroyed) {
       const page = await rows<StoredRegistration & { version: number }>(
-        `SELECT r.id,r.form_id AS formId,${name.sql} AS name,${phone.sql} AS phone,r.created_at AS createdAt,r.edits,${form ? 'CAST(CASE WHEN r.form_id=? THEN r.answers END AS JSON)' : 'NULL'} AS answers,f.version FROM registrations r JOIN form_versions f ON f.id=r.form_id ` +
+        `SELECT r.id,r.form_id AS formId,${name.sql} AS name,${phone.sql} AS phone,r.created_at AS createdAt,r.edits,${form ? 'CAST(CASE WHEN r.form_id=? THEN r.answers END AS JSON)' : 'r.answers'} AS answers,f.version FROM registrations r JOIN form_versions f ON f.id=r.form_id ` +
         'WHERE r.event_id=? AND r.id>? AND r.id<=? ORDER BY r.id LIMIT 500',
         [...name.args, ...phone.args, ...(form ? [form.id] : []), eventId, lastId, until!.id],
       )
@@ -219,7 +224,7 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
       if (!results.length) continue
       const ids = results.map(row => row.id)
       const attendance = await attendanceFor(eventId, ids)
-      const attachments = customFields.some(field => isFileField(field.type))
+      const attachments = forms.some(item => item.fields.some(field => isFileField(field.type)))
         ? await rows<{ registrationId: number, fieldId: string, filename: string }>(
           'SELECT registration_id AS registrationId,field_id AS fieldId,filename FROM attachments WHERE registration_id IN (' + ids.map(() => '?').join(',') + ')', ids,
         ) : []
@@ -233,7 +238,9 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
       // Count rows released to the response, including a partially downloaded batch.
       const batch: string[] = []
       for (const record of results) {
-        const answers = form ? shownAnswers(record, form, sensitive ? 'full' : 'masked') : {}
+        const recordForm = formsById.get(record.formId)
+        if (!recordForm) fail(409, '报名表已有新版本，请重新导出')
+        const answers = shownAnswers(record, recordForm, sensitive ? 'full' : 'masked')
         const pointMap = new Map(attendance.get(record.id)?.map(point => [point.id, point]))
         const values = [
           rowCount + 1, record.registrationNumber, record.name, record.phone, record.version, displayDate(iso(record.createdAt)), record.edits,
@@ -242,7 +249,9 @@ export async function exportRegistrants(event: RequestEvent, eventId: number, fo
             return saved?.checkedAt ? [displayDate(saved.checkedAt), saved.source ? checkinSourceLabels[saved.source] : ''] : ['', '']
           }),
           ...customFields.map(field => {
-            if (isFileField(field.type)) return filenames.get(record.id + ':' + field.id)?.join('；') || ''
+            const savedField = recordForm.fields.find(item => item.id === field.id && !isContentField(item.type))
+            if (!savedField) return ''
+            if (isFileField(savedField.type)) return filenames.get(record.id + ':' + field.id)?.join('；') || ''
             const value = answers[field.id]
             return Array.isArray(value) ? value.join('；') : value
           }),

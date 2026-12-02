@@ -283,7 +283,7 @@ const tableRows = computed(() => result.value.rows as unknown as Record<string, 
           <div class="export-row">
             <div>
               <h3>活动汇总</h3>
-              <p class="help">包含所有报名及各环节签到结果。</p>
+              <p class="help">包含所有版本的报名字段及各环节签到结果。</p>
             </div>
             <UButton :href="baseExport" external icon="i-lucide-download" variant="outline" color="neutral">下载汇总 CSV</UButton>
           </div>
